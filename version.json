@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "2.4",
-  "notes": "Test de mise à jour",
+  "versionCode": 17,
+  "versionName": "2.6",
+  "notes": "Envoi automatique du rapport au tableau de bord",
   "url": "https://github.com/younesszoubir73-ctrl/tournee-hse/releases/latest/download/TourneeHSE.apk"
 }
