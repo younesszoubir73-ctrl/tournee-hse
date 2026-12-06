@@ -1,6 +1,6 @@
 {
-  "versionCode": 17,
-  "versionName": "2.6",
-  "notes": "Envoi automatique du rapport au tableau de bord",
+  "versionCode": 18,
+  "versionName": "2.7",
+  "notes": "Photos compressées automatiquement (500 Ko max)",
   "url": "https://github.com/younesszoubir73-ctrl/tournee-hse/releases/latest/download/TourneeHSE.apk"
 }
