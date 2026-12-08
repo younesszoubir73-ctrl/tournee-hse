@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr"><head><base target="_blank"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tableau de bord HSE</title>
+<style>
+:root{--navy:#0b2f4e;--blue:#14507a;--mint:#2f9d6e;--amber:#d98a00;--red:#c62828;--grey:#5d6b78;--bg:#eef2f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#17222d;font:14px/1.45 system-ui,Roboto,sans-serif}
+header{background:linear-gradient(135deg,var(--navy),var(--blue));color:#fff;padding:18px 16px;border-bottom:5px solid var(--mint)}header h1{margin:0;font-size:22px}header span{color:#a9c9e0;font-size:12px}
+main{max-width:1200px;margin:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px #0b2f4e14;min-width:0}h2{margin:0 0 10px;font-size:15px;color:var(--navy)}
+input,select,button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #d3dde6;background:#fff;max-width:100%}button{background:var(--navy);color:#fff;border:0;font-weight:700;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:var(--grey)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.kpi{border-top:5px solid var(--c);text-align:center}.kpi b{display:block;font-size:34px;color:var(--c)}.kpi span{font-size:11px;font-weight:700;color:var(--grey)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+.bar{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) 52px;gap:8px;align-items:center;margin:7px 0;font-size:12px}.bar i{display:block;height:12px;background:#e6ebf0;border-radius:6px;overflow:hidden}.bar i s{display:block;height:100%;border-radius:6px}.bar b{text-align:right}
+svg{width:100%;height:auto;display:block}
+.scroll{overflow:auto;max-height:520px}table{border-collapse:collapse;width:100%;font-size:12px}th{position:sticky;top:0;background:var(--navy);color:#fff;text-align:left}th,td{padding:8px;border-bottom:1px solid #e6ebf0;vertical-align:top}
+.chip{display:inline-block;border-radius:20px;padding:2px 9px;color:#fff;font-weight:700;font-size:11px}a{color:var(--blue);font-weight:700}
+details summary{cursor:pointer}.muted{color:var(--grey)}[hidden]{display:none!important}
+</style></head><body>
+<header><h1>Tableau de bord HSE</h1><span>BeInterim · Tournées Standards HSE, LSR &amp; EPI · JPH Fusion</span></header>
+<main>
+<section class="card" id="login"><h2>Accès responsables</h2><div class="row"><label>Code d'accès<input id="code" type="password" autocomplete="current-password"></label><button id="go">Ouvrir</button></div><p id="msg" role="status"></p></section>
+<div id="app" hidden style="display:flex;flex-direction:column;gap:14px">
+<section class="card"><div class="row"><label>Du<input type="date" id="du"></label><label>Au<input type="date" id="au"></label><label>Secteur<select id="secteur"></select></label><label>Entreprise<select id="entreprise"></select></label><button id="refresh">Actualiser</button><span class="muted" id="maj"></span></div></section>
+<div class="kpis" id="kpis"></div>
+<div class="grid">
+<section class="card"><h2>Évolution de la conformité</h2><div id="trend"></div></section>
+<section class="card"><h2>Conformité par secteur</h2><div id="bySector"></div></section>
+<section class="card"><h2>Écarts par rubrique</h2><div id="byGroup"></div></section>
+<section class="card"><h2>Écarts EPI (nombre de personnes)</h2><div id="epi"></div></section>
+<section class="card"><h2>10 points les plus souvent en écart</h2><div id="top"></div></section>
+<section class="card"><h2>Écarts par entreprise</h2><div id="byCo"></div></section>
+</div>
+<section class="card"><h2>Écarts critiques récents</h2><div class="scroll" id="crit"></div></section>
+<section class="card"><h2>Rapports</h2><div class="scroll" id="list"></div></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=v=>v===''||v==null?null:Number(v);
+const url=u=>/^https:\/\//.test(u)?esc(u):'#';
+const fr=d=>String(d||'').split('-').reverse().join('/');
+const yes=v=>v===true||String(v).toLowerCase()==='true';
+const SB_URL='https://vhczrfsnqjeabhjvjeyc.supabase.co',SB_KEY='sb_publishable_lTGaY0fm2IUPdiYwtyKUOw_OsN0dsVT';
+const file=p=>SB_URL+'/storage/v1/object/public/rapports/'+encodeURI(p);
+let D=null,code='';
+async function load(){$('msg').textContent='Chargement…';try{const r=await fetch(SB_URL+'/rest/v1/rpc/dashboard_data',{method:'POST',headers:{apikey:SB_KEY,...(SB_KEY.startsWith('eyJ')?{Authorization:'Bearer '+SB_KEY}:{}),'Content-Type':'application/json'},body:JSON.stringify({code})});const j=await r.json();if(!r.ok)throw new Error(j&&j.message||'Erreur '+r.status);ok(j)}catch(e){$('login').hidden=false;$('msg').textContent=e.message==='Failed to fetch'?'Connexion impossible.':e.message}}
+const norm=v=>String(v==null?'':v).replace(/\s+/g,' ').trim(),key=v=>norm(v).toLowerCase();
+function ok(d){d.rapports.forEach(r=>{r.secteur=norm(r.secteur);r.entreprise=norm(r.entreprise)});D=d;$('login').hidden=true;$('app').hidden=false;$('maj').textContent='Mis à jour à '+new Date().toLocaleTimeString('fr-FR');options('secteur','secteur','Tous les secteurs');options('entreprise','entreprise','Toutes les entreprises');draw()}
+function options(id,k,all){const old=$(id).value,m=new Map();D.rapports.forEach(r=>{const x=norm(r[k]);if(x&&!m.has(key(x)))m.set(key(x),x)});const v=[...m.entries()].sort((p,q)=>p[1].localeCompare(q[1]));$(id).innerHTML=`<option value="">${all}</option>`+v.map(([a,l])=>`<option value="${esc(a)}">${esc(l)}</option>`).join('');$(id).value=m.has(old)?old:''}
+const avg=l=>{const v=l.map(r=>num(r.conformite)).filter(x=>x!==null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null};
+const color=p=>p===null?'#8895a3':p>=90?'var(--mint)':p>=70?'var(--amber)':'var(--red)';
+const group=(l,f)=>l.reduce((m,x)=>{const k=f(x)||'Non précisé';(m[k]=m[k]||[]).push(x);return m},{});
+function bars(id,rows,max,col,unit){$(id).innerHTML=rows.length?rows.map(([l,v])=>`<div class="bar"><span>${esc(l)}</span><i><s style="width:${max?(v||0)/max*100:0}%;background:${typeof col==='function'?col(v):col}"></s></i><b>${v===null?'–':v+(unit||'')}</b></div>`).join(''):'<p class="muted">Aucune donnée sur cette sélection.</p>'}
+const counts=(l,f)=>Object.entries(group(l,f)).map(([k,v])=>[k,v.length]).sort((a,b)=>b[1]-a[1]);
+function draw(){const a=$('du').value,b=$('au').value,s=$('secteur').value,c=$('entreprise').value;
+const R=D.rapports.filter(r=>(!a||r.date>=a)&&(!b||r.date<=b)&&(!s||key(r.secteur)==s)&&(!c||key(r.entreprise)==c)),byId={};R.forEach(r=>byId[r.id]=r);
+const G=D.ecarts.filter(g=>byId[g.id]),C=G.filter(g=>yes(g.critique)),m=avg(R);
+$('kpis').innerHTML=[[R.length,'TOURNÉES','var(--navy)'],[m===null?'–':m+'%','CONFORMITÉ MOYENNE',color(m)],[G.length,'ÉCARTS',G.length?'var(--amber)':'var(--mint)'],[C.length,'ÉCARTS CRITIQUES',C.length?'var(--red)':'var(--mint)'],[R.reduce((t,r)=>t+(num(r.personnes)||0),0),'PERSONNES OBSERVÉES','var(--blue)']].map(([v,l,k])=>`<div class="card kpi" style="--c:${k}"><b>${v}</b><span>${l}</span></div>`).join('');
+const days=Object.entries(group(R.filter(r=>num(r.conformite)!==null&&r.date),r=>r.date)).map(([d,l])=>[d,avg(l)]).sort().slice(-30);
+if(days.length){const W=600,H=220,x=i=>days.length<2?W/2:40+i*(W-60)/(days.length-1),y=v=>15+(100-v)*1.7;
+$('trend').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Conformité par date">`+[0,50,100].map(v=>`<line x1="34" x2="${W-10}" y1="${y(v)}" y2="${y(v)}" stroke="#e1e7ed"/><text x="30" y="${y(v)+4}" font-size="11" text-anchor="end" fill="#5d6b78">${v}</text>`).join('')+`<polyline fill="none" stroke="#14507a" stroke-width="3" points="${days.map((d,i)=>x(i)+','+y(d[1])).join(' ')}"/>`+days.map((d,i)=>`<circle cx="${x(i)}" cy="${y(d[1])}" r="5" fill="#14507a"><title>${esc(fr(d[0]))} : ${d[1]}%</title></circle>`).join('')+[0,days.length-1].filter((v,i,l)=>l.indexOf(v)===i).map(i=>`<text x="${x(i)}" y="${H-6}" font-size="11" fill="#5d6b78" text-anchor="${days.length<2?'middle':i?'end':'start'}">${esc(fr(days[i][0]))}</text>`).join('')+'</svg>'}else $('trend').innerHTML='<p class="muted">Aucune donnée sur cette sélection.</p>';
+bars('bySector',Object.entries(group(R,r=>r.secteur)).map(([k,l])=>[k,avg(l)]).sort((a,b)=>(a[1]==null?101:a[1])-(b[1]==null?101:b[1])),100,color,'%');
+const g1=counts(G,g=>g.rubrique);bars('byGroup',g1,g1[0]&&g1[0][1],'var(--amber)');
+const e=['ND','NP','DG','NN'].map((k,i)=>[['ND non doté','NP non porté','DG dégradé','NN non conforme'][i],G.reduce((t,g)=>t+(num(g[k.toLowerCase()])||0),0)]);bars('epi',e,Math.max(1,...e.map(x=>x[1])),'var(--red)');
+const t=counts(G,g=>g.point+' '+g.libelle).slice(0,10);bars('top',t,t[0]&&t[0][1],'var(--blue)');
+const co=counts(G,g=>byId[g.id].entreprise);bars('byCo',co,co[0]&&co[0][1],'var(--navy)');
+const recent=(x,y)=>String(y.date).localeCompare(String(x.date));
+$('crit').innerHTML=C.length?'<table><tr><th>Date</th><th>Secteur</th><th>Entreprise</th><th>Point</th><th>Statut</th><th>Précision</th></tr>'+C.map(g=>({g,r:byId[g.id]})).sort((p,q)=>recent(p.r,q.r)).slice(0,50).map(({g,r})=>`<tr><td>${esc(fr(r.date))}</td><td>${esc(r.secteur)}</td><td>${esc(r.entreprise)}</td><td>${esc(g.point)} ${esc(g.libelle)}</td><td><span class="chip" style="background:${g.statut==='CP'?'var(--amber)':'var(--red)'}">${esc(g.statut)}</span></td><td>${esc(g.precision)}</td></tr>`).join('')+'</table>':'<p class="muted">Aucun écart critique.</p>';
+$('list').innerHTML=R.length?'<table><tr><th>Date</th><th>Secteur</th><th>Entreprise</th><th>Responsable(s)</th><th>Conformité</th><th>Écarts</th><th>Documents</th></tr>'+[...R].sort(recent).map(r=>{const l=G.filter(g=>g.id===r.id),p=num(r.conformite);return`<tr><td>${esc(fr(r.date))}</td><td>${esc(r.secteur)}<br><span class="muted">${esc(r.activite)}</span></td><td>${esc(r.entreprise)}</td><td>${esc(r.responsables)}</td><td><span class="chip" style="background:${color(p)}">${p===null?'–':p+'%'}</span></td><td>${l.length?`<details><summary>${l.length} écart(s)</summary>${l.map(g=>`<div>${esc(g.point)} ${esc(g.libelle)} [${esc(g.statut)}]</div>`).join('')}</details>`:'0'}</td><td><a href="${esc(file(r.pdf))}" rel="noopener">PDF</a>${(r.photos||[]).length?` · <details style="display:inline"><summary>Photos (${r.photos.length})</summary>${r.photos.map((p,i)=>`<div><a href="${esc(file(p.path))}" rel="noopener">${i+1}. ${esc(p.legende||"photo")}</a></div>`).join("")}</details>`:""}</td></tr>`}).join('')+'</table>':'<p class="muted">Aucun rapport sur cette sélection.</p>'}
+$('go').onclick=()=>{code=$('code').value;load()};$('code').onkeydown=e=>{if(e.key==='Enter')$('go').click()};$('refresh').onclick=load;
+['du','au','secteur','entreprise'].forEach(i=>$(i).onchange=draw);
+</script></body></html>
